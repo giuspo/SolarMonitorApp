@@ -14,6 +14,12 @@ substitutions:
 packages:
   box_config: !include config.yaml
 
+external_components:
+  - source:
+      type: local
+      path: components
+    components: [ bme680 ]
+
 esp32:
   board: esp32dev
   framework:
@@ -59,6 +65,14 @@ globals:
     type: float
     restore_value: false
     initial_value: '-999.0'
+  - id: temp_nan_count
+    type: int
+    restore_value: false
+    initial_value: '0'
+  - id: hum_nan_count
+    type: int
+    restore_value: false
+    initial_value: '0'
   - id: device_lat
     type: float
     restore_value: false
@@ -157,20 +171,21 @@ sensor:
 
   # Sensore ambientale Bosch BME680 (CJMCU-680 su bus I2C solare)
   - platform: bme680
+    id: bme680_sensor
     i2c_id: i2c_solar
     address: 0x77
     temperature:
       name: "Temperatura Quadretto"
       id: temp_quadretto
-      oversampling: 16x
+      oversampling: 2x
     humidity:
       name: "Umidità Quadretto"
       id: hum_quadretto
-      oversampling: 16x
+      oversampling: 2x
     pressure:
       name: "Pressione Quadretto"
       id: press_quadretto
-      oversampling: 16x
+      oversampling: 4x
     heater: null
     update_interval: ${sensor_update_interval}
 
@@ -195,6 +210,14 @@ sensor:
         return (id(pwm_sum) / (float)id(pwm_samples)) * 100.0f;
       }
       return id(current_pwm_duty) * 100.0f;
+  - platform: template
+    name: "BME680 Auto-Recovery"
+    id: bme680_recovery_sensor
+    entity_category: diagnostic
+    accuracy_decimals: 0
+    update_interval: 30s
+    lambda: |-
+      return (float)id(bme680_sensor).get_recovery_count();
 
 # Configurazione I2C per INA226
 i2c:
@@ -640,38 +663,34 @@ script:
                     rssi_i = (int)id(rssi_signal).state;
                   } else { valid_f = false; valid_b = false; }
 
-                  // --- Raccolta Temperatura Quadretto ---
-                  float temp_c = id(last_valid_temp);
-                  if(id(temp_quadretto).has_state())
-                  {
-                    float current_temp = id(temp_quadretto).state;
-                    if(!std::isnan(current_temp) && current_temp >= -40.0f && current_temp <= 85.0f)
-                    {
-                      temp_c = current_temp;
-                      id(last_valid_temp) = current_temp;
-                    } else {
-                      ESP_LOGW("ADAFRUIT", "Temperatura anomala o fuori range: %.2f°C", current_temp);
+                  // --- Raccolta Temperatura Quadretto (cache max 2 invii consecutivi = 20 min) ---
+                  float temp_c = -1.0f;
+                  if (id(temp_quadretto).has_state() && !std::isnan(id(temp_quadretto).state) &&
+                      id(temp_quadretto).state >= -40.0f && id(temp_quadretto).state <= 85.0f) {
+                    temp_c = id(temp_quadretto).state;
+                    id(last_valid_temp) = temp_c;
+                    id(temp_nan_count) = 0;
+                  } else {
+                    id(temp_nan_count) += 1;
+                    ESP_LOGW("ADAFRUIT", "Temperatura non valida/NAN (streak=%d)", id(temp_nan_count));
+                    if (id(temp_nan_count) <= 2 && id(last_valid_temp) >= -40.0f && id(last_valid_temp) <= 85.0f) {
+                      temp_c = id(last_valid_temp);
                     }
-                  }
-                  if (temp_c < -50.0f) {
-                    temp_c = -1.0f;
                   }
 
-                  // --- Raccolta Umidità Quadretto ---
-                  float hum_pct = id(last_valid_hum);
-                  if(id(hum_quadretto).has_state())
-                  {
-                    float current_hum = id(hum_quadretto).state;
-                    if(!std::isnan(current_hum) && current_hum >= 0.0f && current_hum <= 100.0f)
-                    {
-                      hum_pct = current_hum;
-                      id(last_valid_hum) = current_hum;
-                    } else {
-                      ESP_LOGW("ADAFRUIT", "Umidità anomala o fuori range: %.2f%%", current_hum);
+                  // --- Raccolta Umidità Quadretto (cache max 2 invii consecutivi = 20 min) ---
+                  float hum_pct = -1.0f;
+                  if (id(hum_quadretto).has_state() && !std::isnan(id(hum_quadretto).state) &&
+                      id(hum_quadretto).state >= 0.0f && id(hum_quadretto).state <= 100.0f) {
+                    hum_pct = id(hum_quadretto).state;
+                    id(last_valid_hum) = hum_pct;
+                    id(hum_nan_count) = 0;
+                  } else {
+                    id(hum_nan_count) += 1;
+                    ESP_LOGW("ADAFRUIT", "Umidità non valida/NAN (streak=%d)", id(hum_nan_count));
+                    if (id(hum_nan_count) <= 2 && id(last_valid_hum) >= 0.0f && id(last_valid_hum) <= 100.0f) {
+                      hum_pct = id(last_valid_hum);
                     }
-                  }
-                  if (hum_pct < 0.0f) {
-                    hum_pct = -1.0f;
                   }
 
                   // --- Logica di Coerenza Fisica (P = V * I) ---

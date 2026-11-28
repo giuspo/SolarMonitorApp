@@ -121,11 +121,11 @@ export default function DiagnosticsView() {
         <div className="flex flex-col p-4 bg-slate-800 rounded-2xl border border-slate-700 gap-3">
           <div className="flex items-center gap-4">
             <div className="bg-orange-500/20 p-3 rounded-full"><Thermometer className="w-8 h-8 text-orange-400"/></div>
-            <div className="flex-1">
+            <div className="flex-1 min-w-0">
               <p className="text-slate-400 text-sm">Temperatura Quadretto</p>
-              <div className="flex justify-between items-baseline">
-                <p className="text-2xl font-bold">{tbox} <span className="text-sm font-normal">°C</span></p>
-                <span className="text-xs text-emerald-400 bg-emerald-400/10 px-2 py-1 rounded">Attuale</span>
+              <div className="flex flex-wrap justify-between items-center gap-x-2 gap-y-1">
+                <p className="text-2xl font-bold whitespace-nowrap shrink-0">{tbox}<span className="text-sm font-normal ml-1">°C</span></p>
+                <span className="text-xs text-emerald-400 bg-emerald-400/10 px-2 py-1 rounded whitespace-nowrap shrink-0">Attuale</span>
               </div>
             </div>
           </div>
@@ -145,11 +145,11 @@ export default function DiagnosticsView() {
         <div className="flex flex-col p-4 bg-slate-800 rounded-2xl border border-slate-700 gap-3">
           <div className="flex items-center gap-4">
             <div className="bg-cyan-500/20 p-3 rounded-full"><Droplets className="w-8 h-8 text-cyan-400"/></div>
-            <div className="flex-1">
+            <div className="flex-1 min-w-0">
               <p className="text-slate-400 text-sm">Umidità Quadretto</p>
-              <div className="flex justify-between items-baseline">
-                <p className="text-2xl font-bold">{hbox} <span className="text-sm font-normal">%</span></p>
-                <span className={`text-xs px-2 py-1 rounded ${humStatus.cls}`}>{humStatus.label}</span>
+              <div className="flex flex-wrap justify-between items-center gap-x-2 gap-y-1">
+                <p className="text-2xl font-bold whitespace-nowrap shrink-0">{hbox}<span className="text-sm font-normal ml-1">%</span></p>
+                <span className={`text-xs px-2 py-1 rounded whitespace-nowrap shrink-0 ${humStatus.cls}`}>{humStatus.label}</span>
               </div>
             </div>
           </div>
@@ -177,13 +177,13 @@ export default function DiagnosticsView() {
             <div className={`p-3 rounded-full ${isCutNow ? 'bg-red-500/20' : 'bg-purple-500/20'}`}>
               <Lightbulb className={`w-8 h-8 ${isCutNow ? 'text-red-400' : 'text-purple-400'}`}/>
             </div>
-            <div className="flex-1">
+            <div className="flex-1 min-w-0">
               <p className="text-slate-400 text-sm">Supervisore Smart Load (LVD)</p>
-              <div className="flex justify-between items-baseline">
+              <div className="flex flex-wrap justify-between items-center gap-x-2 gap-y-1">
                 <p className={`text-xl font-bold ${isCutNow ? 'text-red-400' : 'text-emerald-400'}`}>
                   {isCutNow ? 'In Cut-off LVD' : 'Attivo / Protetto'}
                 </p>
-                <span className="text-xs text-purple-300 bg-purple-400/10 px-2 py-1 rounded">
+                <span className="text-xs text-purple-300 bg-purple-400/10 px-2 py-1 rounded whitespace-nowrap shrink-0">
                   Media {avgPwmPct}%
                 </span>
               </div>
@@ -203,11 +203,11 @@ export default function DiagnosticsView() {
         <div className="flex flex-col p-4 bg-slate-800 rounded-2xl border border-slate-700 gap-3">
           <div className="flex items-center gap-4">
             <div className="bg-sky-500/20 p-3 rounded-full"><Wifi className="w-8 h-8 text-sky-400"/></div>
-            <div className="flex-1">
+            <div className="flex-1 min-w-0">
               <p className="text-slate-400 text-sm">Potenza Segnale Wi-Fi</p>
-              <div className="flex justify-between items-baseline">
-                <p className="text-2xl font-bold">{rssi} <span className="text-sm font-normal">dBm</span></p>
-                <span className="text-xs text-emerald-400 bg-emerald-400/10 px-2 py-1 rounded">Attuale</span>
+              <div className="flex flex-wrap justify-between items-center gap-x-2 gap-y-1">
+                <p className="text-2xl font-bold whitespace-nowrap shrink-0">{rssi}<span className="text-sm font-normal ml-1">dBm</span></p>
+                <span className="text-xs text-emerald-400 bg-emerald-400/10 px-2 py-1 rounded whitespace-nowrap shrink-0">Attuale</span>
               </div>
             </div>
           </div>
