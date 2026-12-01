@@ -109,3 +109,8 @@ SolarMonitorApp/
 > 
 > Ogni volta che vengono completate modifiche rilevanti (hardware, pinout, firmware, payload JSON, schema database D1, API backend, viste frontend o versioning) o prima di chiudere una fase/merge su `main`, aggiorna sempre quel file KB mantenendolo allineato allo stato reale del codice.
 
+> [!IMPORTANT]
+> **Versioning, Commit e Build Ufficiale**:
+> - Durante la fase di **sviluppo e verifica**, **NON** eseguire l'incremento di versione (`bump`, `npm run build`/`prebuild`, `predeploy`) né il `commit`: esegui esclusivamente i controlli statici (`tsc --noEmit`, `oxlint`).
+> - L'**incremento di versione** e il **commit** vanno eseguiti esclusivamente al momento della build ufficiale per il deploy.
+
