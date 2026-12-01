@@ -56,7 +56,7 @@ globals:
   - id: cloud_cover_val
     type: float
     restore_value: false
-    initial_value: '-1.0'
+    initial_value: '-999.0'
   - id: last_valid_temp
     type: float
     restore_value: false
@@ -65,12 +65,12 @@ globals:
     type: float
     restore_value: false
     initial_value: '-999.0'
-  - id: temp_nan_count
-    type: int
+  - id: last_valid_temp_ms
+    type: uint32_t
     restore_value: false
     initial_value: '0'
-  - id: hum_nan_count
-    type: int
+  - id: last_valid_hum_ms
+    type: uint32_t
     restore_value: false
     initial_value: '0'
   - id: device_lat
@@ -178,10 +178,24 @@ sensor:
       name: "Temperatura Quadretto"
       id: temp_quadretto
       oversampling: 2x
+      on_value:
+        then:
+          - lambda: |-
+              if (!std::isnan(x) && x >= -40.0f && x <= 85.0f) {
+                id(last_valid_temp) = x;
+                id(last_valid_temp_ms) = millis();
+              }
     humidity:
       name: "Umidità Quadretto"
       id: hum_quadretto
       oversampling: 2x
+      on_value:
+        then:
+          - lambda: |-
+              if (!std::isnan(x) && x >= 0.0f && x <= 100.0f) {
+                id(last_valid_hum) = x;
+                id(last_valid_hum_ms) = millis();
+              }
     pressure:
       name: "Pressione Quadretto"
       id: press_quadretto
@@ -513,8 +527,8 @@ script:
     then:
       - lambda: |-
           if (!id(location_valid)) {
-            ESP_LOGW("WEATHER", "Posizione non valida, cloud impostato a -1");
-            id(cloud_cover_val) = -1.0f;
+            ESP_LOGW("WEATHER", "Posizione non valida, cloud impostato a -999");
+            id(cloud_cover_val) = -999.0f;
             return;
           }
           ESP_LOGI("WEATHER", "Richiesta meteo Open-Meteo per Lat: %.4f, Lon: %.4f", id(device_lat), id(device_lon));
@@ -535,25 +549,25 @@ script:
                           JsonDocument doc;
                           DeserializationError error = deserializeJson(doc, body);
                           if (!error) {
-                            float cc = doc["current"]["cloud_cover"] | -1.0f;
+                            float cc = doc["current"]["cloud_cover"] | -999.0f;
                             if (cc >= 0.0f && cc <= 100.0f) {
                               id(cloud_cover_val) = cc / 100.0f;
                               ESP_LOGI("WEATHER", "Cloud cover aggiornato: %.2f (%.1f%%)", id(cloud_cover_val), cc);
                             } else {
                               ESP_LOGW("WEATHER", "Cloud cover fuori range: %.1f", cc);
-                              id(cloud_cover_val) = -1.0f;
+                              id(cloud_cover_val) = -999.0f;
                             }
                           } else {
                             ESP_LOGE("WEATHER", "Errore parsing JSON Open-Meteo: %s", error.c_str());
-                            id(cloud_cover_val) = -1.0f;
+                            id(cloud_cover_val) = -999.0f;
                           }
                         } else {
                           ESP_LOGE("WEATHER", "Errore HTTP Open-Meteo status: %d", response->status_code);
-                          id(cloud_cover_val) = -1.0f;
+                          id(cloud_cover_val) = -999.0f;
                         }
           else:
             - lambda: |-
-                id(cloud_cover_val) = -1.0f;
+                id(cloud_cover_val) = -999.0f;
 
   - id: send_to_adafruit
     mode: queued
@@ -577,19 +591,22 @@ script:
                   auto now_obj = id(sntp_time).now();
                   time_t now = now_obj.timestamp;
 
+                  const float ERR_VAL = -999.0f;
+                  const int ERR_INT = -999;
+
                   // Dati pannello solare
-                  float v_f = -1.0f;
-                  float i_f = -1.0f;
-                  float w_f = -1.0f;
+                  float v_f = ERR_VAL;
+                  float i_f = ERR_VAL;
+                  float w_f = ERR_VAL;
                   bool valid_f = true;
 
                   // Dati batteria
-                  float v_b = -1.0f;
-                  float i_b = -1.0f;
-                  float w_b = -1.0f;
+                  float v_b = ERR_VAL;
+                  float i_b = ERR_VAL;
+                  float w_b = ERR_VAL;
                   bool valid_b = true;
 
-                  int rssi_i = -1;
+                  int rssi_i = ERR_INT;
 
                   // --- Raccolta Dati Pannello Solare ---
                   if(id(panel_voltage).has_state())
@@ -598,7 +615,7 @@ script:
                     if(std::isnan(v_f) || v_f < 0.0f || v_f > 60.0f)
                     {
                       ESP_LOGW("ADAFRUIT", "Voltage Pannello out of range: %.2fV", v_f);
-                      v_f = -1.0f;
+                      v_f = ERR_VAL;
                       valid_f = false;
                     }
                   } else { valid_f = false; }
@@ -609,7 +626,7 @@ script:
                     if(std::isnan(i_f) || i_f < -10.0f || i_f > 10.0f)
                     {
                       ESP_LOGW("ADAFRUIT", "Current Pannello out of range: %.2fA", i_f);
-                      i_f = -1.0f;
+                      i_f = ERR_VAL;
                       valid_f = false;
                     }
                   } else { valid_f = false; }
@@ -619,7 +636,7 @@ script:
                     w_f = id(panel_power).state;
                     if (std::isnan(w_f) || w_f < 0.0f || w_f > 300.0f) {
                       ESP_LOGW("ADAFRUIT", "Power Pannello out of range: %.2fW", w_f);
-                      w_f = -1.0f;
+                      w_f = ERR_VAL;
                       valid_f = false;
                     }
                   } else { valid_f = false; }
@@ -631,7 +648,7 @@ script:
                     if(std::isnan(v_b) || v_b < 0.0f || v_b > ${battery_voltage_max})
                     {
                       ESP_LOGW("ADAFRUIT", "Voltage Batteria out of range: %.2fV", v_b);
-                      v_b = -1.0f;
+                      v_b = ERR_VAL;
                       valid_b = false;
                     }
                   } else { valid_b = false; }
@@ -642,7 +659,7 @@ script:
                     if(std::isnan(i_b) || i_b < -10.0f || i_b > 10.0f)
                     {
                       ESP_LOGW("ADAFRUIT", "Current Batteria out of range: %.2fA", i_b);
-                      i_b = -1.0f;
+                      i_b = ERR_VAL;
                       valid_b = false;
                     }
                   } else { valid_b = false; }
@@ -652,7 +669,7 @@ script:
                     w_b = id(battery_power).state;
                     if (std::isnan(w_b) || w_b < -100.0f || w_b > 100.0f) {
                       ESP_LOGW("ADAFRUIT", "Power Batteria out of range: %.2fW", w_b);
-                      w_b = -1.0f;
+                      w_b = ERR_VAL;
                       valid_b = false;
                     }
                   } else { valid_b = false; }
@@ -660,37 +677,50 @@ script:
                   // --- Raccolta RSSI ---
                   if(id(rssi_signal).has_state())
                   {
-                    rssi_i = (int)id(rssi_signal).state;
+                    float rssi_raw = id(rssi_signal).state;
+                    if (!std::isnan(rssi_raw) && rssi_raw >= -120.0f && rssi_raw <= -1.0f) {
+                      rssi_i = (int)rssi_raw;
+                    } else {
+                      ESP_LOGW("ADAFRUIT", "RSSI out of range: %.1fdBm", rssi_raw);
+                      rssi_i = ERR_INT;
+                      valid_f = false;
+                      valid_b = false;
+                    }
                   } else { valid_f = false; valid_b = false; }
 
-                  // --- Raccolta Temperatura Quadretto (cache max 2 invii consecutivi = 20 min) ---
-                  float temp_c = -1.0f;
+                  // --- Raccolta Temperatura Quadretto (cache 30s con finestra max 10 min) ---
+                  float temp_c = ERR_VAL;
+                  const uint32_t now_ms = millis();
                   if (id(temp_quadretto).has_state() && !std::isnan(id(temp_quadretto).state) &&
                       id(temp_quadretto).state >= -40.0f && id(temp_quadretto).state <= 85.0f) {
                     temp_c = id(temp_quadretto).state;
                     id(last_valid_temp) = temp_c;
-                    id(temp_nan_count) = 0;
+                    id(last_valid_temp_ms) = now_ms;
+                  } else if (id(last_valid_temp_ms) != 0 &&
+                             (uint32_t)(now_ms - id(last_valid_temp_ms)) <= 600000UL &&
+                             id(last_valid_temp) >= -40.0f && id(last_valid_temp) <= 85.0f) {
+                    temp_c = id(last_valid_temp);
+                    ESP_LOGW("ADAFRUIT", "Temperatura live non valida/NAN, uso cache (age=%lus)",
+                             (unsigned long)((now_ms - id(last_valid_temp_ms)) / 1000UL));
                   } else {
-                    id(temp_nan_count) += 1;
-                    ESP_LOGW("ADAFRUIT", "Temperatura non valida/NAN (streak=%d)", id(temp_nan_count));
-                    if (id(temp_nan_count) <= 2 && id(last_valid_temp) >= -40.0f && id(last_valid_temp) <= 85.0f) {
-                      temp_c = id(last_valid_temp);
-                    }
+                    ESP_LOGW("ADAFRUIT", "Temperatura non valida/scaduta, invio sentinella -999");
                   }
 
-                  // --- Raccolta Umidità Quadretto (cache max 2 invii consecutivi = 20 min) ---
-                  float hum_pct = -1.0f;
+                  // --- Raccolta Umidità Quadretto (cache 30s con finestra max 10 min) ---
+                  float hum_pct = ERR_VAL;
                   if (id(hum_quadretto).has_state() && !std::isnan(id(hum_quadretto).state) &&
                       id(hum_quadretto).state >= 0.0f && id(hum_quadretto).state <= 100.0f) {
                     hum_pct = id(hum_quadretto).state;
                     id(last_valid_hum) = hum_pct;
-                    id(hum_nan_count) = 0;
+                    id(last_valid_hum_ms) = now_ms;
+                  } else if (id(last_valid_hum_ms) != 0 &&
+                             (uint32_t)(now_ms - id(last_valid_hum_ms)) <= 600000UL &&
+                             id(last_valid_hum) >= 0.0f && id(last_valid_hum) <= 100.0f) {
+                    hum_pct = id(last_valid_hum);
+                    ESP_LOGW("ADAFRUIT", "Umidità live non valida/NAN, uso cache (age=%lus)",
+                             (unsigned long)((now_ms - id(last_valid_hum_ms)) / 1000UL));
                   } else {
-                    id(hum_nan_count) += 1;
-                    ESP_LOGW("ADAFRUIT", "Umidità non valida/NAN (streak=%d)", id(hum_nan_count));
-                    if (id(hum_nan_count) <= 2 && id(last_valid_hum) >= 0.0f && id(last_valid_hum) <= 100.0f) {
-                      hum_pct = id(last_valid_hum);
-                    }
+                    ESP_LOGW("ADAFRUIT", "Umidità non valida/scaduta, invio sentinella -999");
                   }
 
                   // --- Logica di Coerenza Fisica (P = V * I) ---
@@ -714,7 +744,7 @@ script:
                   }
                   // -------------------------------------------------------
 
-                  char v_str[10], i_str[10], w_str[10];
+                  char v_str[16], i_str[16], w_str[16];
                   snprintf(v_str, sizeof(v_str), "%.2f", v_f);
                   // Use three decimal places for current to capture small values (e.g., 0.005 A)
                   snprintf(i_str, sizeof(i_str), "%.3f", i_f);
@@ -723,25 +753,29 @@ script:
                   // Combina la validità dei due sensori
                   bool overall_valid = valid_f && valid_b;
 
-                  char v_b_str[10], i_b_str[10], w_b_str[10];
+                  char v_b_str[16], i_b_str[16], w_b_str[16];
                   snprintf(v_b_str, sizeof(v_b_str), "%.2f", v_b);
                   snprintf(i_b_str, sizeof(i_b_str), "%.3f", i_b);
                   snprintf(w_b_str, sizeof(w_b_str), "%.3f", w_b);
 
-                  char t_str[10];
+                  char t_str[16];
                   snprintf(t_str, sizeof(t_str), "%.2f", temp_c);
 
-                  char h_str[10];
+                  char h_str[16];
                   snprintf(h_str, sizeof(h_str), "%.2f", hum_pct);
 
                   float cloud_f = id(cloud_cover_val);
-                  char cloud_str[10];
+                  if (std::isnan(cloud_f) || cloud_f < 0.0f || cloud_f > 1.0f) {
+                    cloud_f = ERR_VAL;
+                  }
+                  char cloud_str[16];
                   snprintf(cloud_str, sizeof(cloud_str), "%.2f", cloud_f);
 
                   float pwm_avg = (id(pwm_samples) > 0) ? (id(pwm_sum) / (float)id(pwm_samples)) : id(current_pwm_duty);
-                  if (pwm_avg < 0.0f) pwm_avg = 0.0f;
-                  if (pwm_avg > 1.0f) pwm_avg = 1.0f;
-                  char pwm_str[10];
+                  if (std::isnan(pwm_avg) || pwm_avg < 0.0f || pwm_avg > 1.0f) {
+                    pwm_avg = ERR_VAL;
+                  }
+                  char pwm_str[16];
                   snprintf(pwm_str, sizeof(pwm_str), "%.2f", pwm_avg);
                   bool load_cut_b = id(load_cutoff_active);
 

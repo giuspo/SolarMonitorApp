@@ -1,3 +1,16 @@
+import {
+  isValidTemp,
+  isValidHum,
+  isValidCloud,
+  isValidPanelV,
+  isValidPanelI,
+  isValidPanelW,
+  isValidBatV,
+  isValidBatI,
+  isValidBatW,
+  isValidPwm,
+} from '../utils/sensorValidation';
+
 interface TouchTravellerProps {
   x?: number;
   y?: number;
@@ -74,15 +87,29 @@ export function CompactChartHud({
 }) {
   if (!displayData) return null;
 
-  const isCharging = (displayData.i_bat ?? 0) < 0;
+  const validIBat = isValidBatI(displayData.i_bat) ? Number(displayData.i_bat) : null;
+  const validWBat = isValidBatW(displayData.w_bat) ? Number(displayData.w_bat) : null;
+  const validVBat = isValidBatV(displayData.v_bat) ? Number(displayData.v_bat) : null;
+  const validWPan = isValidPanelW(displayData.w_pan) ? Number(displayData.w_pan) : null;
+  const validVPan = isValidPanelV(displayData.v_pan) ? Number(displayData.v_pan) : null;
+  const validIPan = isValidPanelI(displayData.i_pan) ? Number(displayData.i_pan) : null;
+  const validTemp = isValidTemp(displayData.t_box) ? Number(displayData.t_box) : null;
+  const hasValidHum = isValidHum(displayData.h_box);
+  const validHum = hasValidHum ? Number(displayData.h_box) : null;
+  const validCloud = isValidCloud(displayData.cloud) ? Number(displayData.cloud) : null;
+  const validPwmPct =
+    displayData.load_pwm_pct != null && isValidPwm(displayData.load_pwm_pct / 100)
+      ? Number(displayData.load_pwm_pct)
+      : null;
+
+  const isCharging = (validIBat ?? 0) < 0;
   const isSidebar = layout === 'sidebar';
   const isLoadCut = displayData.is_load_cut === 1 || displayData.is_load_cut === true;
   const pwmText = isLoadCut
     ? '🛑 CUT'
-    : displayData.load_pwm_pct != null
-      ? `💡 ${Math.round(displayData.load_pwm_pct)}%`
+    : validPwmPct != null
+      ? `💡 ${Math.round(validPwmPct)}%`
       : '💡 --';
-  const hasValidHum = displayData.h_box != null && displayData.h_box >= 0;
 
   if (displayData.is_gap) {
     if (isSidebar) {
@@ -220,10 +247,10 @@ export function CompactChartHud({
           </div>
           <div className="mt-1 flex items-baseline justify-between gap-1.5 tabular-nums whitespace-nowrap">
             <span className="font-bold text-yellow-400 text-base sm:text-lg leading-none">
-              {displayData.w_pan != null ? `${displayData.w_pan.toFixed(1)} W` : '-- W'}
+              {validWPan != null ? `${validWPan.toFixed(1)} W` : '-- W'}
             </span>
             <span className="text-[11px] sm:text-xs font-medium text-slate-300 leading-none">
-              {displayData.v_pan?.toFixed(1) ?? '--'}V • {displayData.i_pan?.toFixed(2) ?? '--'}A
+              {validVPan != null ? validVPan.toFixed(1) : '--'}V • {validIPan != null ? validIPan.toFixed(2) : '--'}A
             </span>
           </div>
         </div>
@@ -246,10 +273,10 @@ export function CompactChartHud({
                 isCharging ? 'text-emerald-400' : 'text-red-400'
               }`}
             >
-              {Math.abs(displayData.w_bat || 0).toFixed(1)} W
+              {validWBat != null ? `${Math.abs(validWBat).toFixed(1)} W` : '-- W'}
             </span>
             <span className="text-[11px] sm:text-xs font-medium text-slate-300 leading-none">
-              {displayData.v_bat?.toFixed(1) ?? '--'}V • {displayData.i_bat?.toFixed(2) ?? '--'}A
+              {validVBat != null ? validVBat.toFixed(1) : '--'}V • {validIBat != null ? validIBat.toFixed(2) : '--'}A
             </span>
           </div>
         </div>
@@ -261,12 +288,12 @@ export function CompactChartHud({
           </div>
           <div className="mt-1 flex items-baseline justify-between gap-1.5 tabular-nums whitespace-nowrap">
             <span className="font-bold text-slate-100 text-sm sm:text-base leading-none">
-              {displayData.t_box != null ? `${displayData.t_box.toFixed(1)}°` : '--°'}
-              {hasValidHum ? <span className="text-cyan-400 font-medium text-xs ml-1">• {Math.round(displayData.h_box!)}%</span> : null}
+              {validTemp != null ? `${validTemp.toFixed(1)}°` : '--°'}
+              {validHum != null ? <span className="text-cyan-400 font-medium text-xs ml-1">• {Math.round(validHum)}%</span> : null}
             </span>
             <span className="text-[11px] sm:text-xs font-medium text-sky-400 leading-none">
-              {displayData.cloud != null && displayData.cloud >= 0
-                ? `☁️ ${Math.round(displayData.cloud * 100)}%`
+              {validCloud != null
+                ? `☁️ ${Math.round(validCloud * 100)}%`
                 : '☁️ --'}
             </span>
           </div>
@@ -299,10 +326,10 @@ export function CompactChartHud({
           ☀️ Pannello
         </div>
         <div className="mt-1 font-bold text-yellow-400 text-lg md:text-xl tabular-nums leading-tight whitespace-nowrap">
-          {displayData.w_pan != null ? `${displayData.w_pan.toFixed(1)} W` : '-- W'}
+          {validWPan != null ? `${validWPan.toFixed(1)} W` : '-- W'}
         </div>
         <div className="mt-0.5 text-xs md:text-sm font-medium text-slate-300 tabular-nums leading-tight whitespace-nowrap">
-          {displayData.v_pan?.toFixed(1) ?? '--'}V • {displayData.i_pan?.toFixed(2) ?? '--'}A
+          {validVPan != null ? validVPan.toFixed(1) : '--'}V • {validIPan != null ? validIPan.toFixed(2) : '--'}A
         </div>
       </div>
 
@@ -323,10 +350,10 @@ export function CompactChartHud({
             isCharging ? 'text-emerald-400' : 'text-red-400'
           }`}
         >
-          {Math.abs(displayData.w_bat || 0).toFixed(1)} W
+          {validWBat != null ? `${Math.abs(validWBat).toFixed(1)} W` : '-- W'}
         </div>
         <div className="mt-0.5 text-xs md:text-sm font-medium text-slate-300 tabular-nums leading-tight whitespace-nowrap">
-          {displayData.v_bat?.toFixed(1) ?? '--'}V • {displayData.i_bat?.toFixed(2) ?? '--'}A
+          {validVBat != null ? validVBat.toFixed(1) : '--'}V • {validIBat != null ? validIBat.toFixed(2) : '--'}A
         </div>
       </div>
 
@@ -336,12 +363,12 @@ export function CompactChartHud({
           🌡️ Box & Meteo
         </div>
         <div className="mt-1 font-bold text-slate-100 text-lg md:text-xl tabular-nums leading-tight whitespace-nowrap">
-          {displayData.t_box != null ? `${displayData.t_box.toFixed(1)} °C` : '-- °C'}
-          {hasValidHum ? <span className="text-cyan-400 font-semibold text-xs md:text-sm ml-1.5">• 💧{Math.round(displayData.h_box!)}%</span> : null}
+          {validTemp != null ? `${validTemp.toFixed(1)} °C` : '-- °C'}
+          {validHum != null ? <span className="text-cyan-400 font-semibold text-xs md:text-sm ml-1.5">• 💧{Math.round(validHum)}%</span> : null}
         </div>
         <div className="mt-0.5 text-xs md:text-sm font-medium text-sky-400 tabular-nums leading-tight whitespace-nowrap">
-          {displayData.cloud != null && displayData.cloud >= 0
-            ? `☁️ Nuvole: ${Math.round(displayData.cloud * 100)}%`
+          {validCloud != null
+            ? `☁️ Nuvole: ${Math.round(validCloud * 100)}%`
             : '☁️ Nuvole: --'}
         </div>
       </div>

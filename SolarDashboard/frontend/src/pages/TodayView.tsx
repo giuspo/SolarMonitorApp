@@ -5,6 +5,7 @@ import { api } from '../services/api';
 import { useContainerWidth, useChartFullscreen } from '../hooks/useContainerWidth';
 import { buildChartSeriesWithGaps, getResponsiveTicks, formatMinutesToHHMM } from '../utils/chartTimeHelpers';
 import { TouchTraveller, CompactChartHud } from '../components/TouchTraveller';
+import { isValidBatV, isValidPwm } from '../utils/sensorValidation';
 
 // MODIFICA QUI LE TUE COORDINATE GEOGRAFICHE
 const LATITUDE = 41.9028; // Default: Roma
@@ -156,7 +157,7 @@ export default function TodayView({ onLogout }: { onLogout: () => void }) {
   const travellerWidth = isMobile ? 28 : 14;
   const zoomStartTime = isSelection && chartData[brushRange.startIndex] ? chartData[brushRange.startIndex].time : null;
   const zoomEndTime = isSelection && chartData[brushRange.endIndex] ? chartData[brushRange.endIndex].time : null;
-  const currentVBat = lastRecord ? lastRecord.v_bat : null;
+  const currentVBat = lastRecord && isValidBatV(lastRecord.v_bat) ? Number(lastRecord.v_bat) : null;
   let soc = '--';
   let BatteryIcon = Battery;
   let socColor = 'text-emerald-400';
@@ -223,7 +224,7 @@ export default function TodayView({ onLogout }: { onLogout: () => void }) {
         {(() => {
           const currentPwmPct = lastRecord && lastRecord.load_pwm != null ? Math.round(Number(lastRecord.load_pwm) * 100) : null;
           const isCutNow = lastRecord && (lastRecord.is_load_cut === 1 || lastRecord.is_load_cut === true);
-          const avgPwmPct = summary.avg_load_pwm != null ? Math.round(Number(summary.avg_load_pwm) * 100) : 0;
+          const avgPwmPct = summary.avg_load_pwm != null && isValidPwm(summary.avg_load_pwm) ? Math.round(Number(summary.avg_load_pwm) * 100) : 0;
           const cutMinutes = (summary.load_cut_count || 0) * 10;
           return (
             <div className="bg-slate-800 p-4 rounded-2xl border border-slate-700 flex flex-col justify-between">
@@ -282,8 +283,8 @@ export default function TodayView({ onLogout }: { onLogout: () => void }) {
             </div>
             <div className="mt-2 pt-2 border-t border-slate-700/50">
               <p className="text-xs text-slate-400 flex items-center justify-between">
-                <span>Max: {summary.v_bat_max ? summary.v_bat_max.toFixed(2) : '--'}V</span> 
-                <span className="text-sky-400">Min: {summary.v_bat_min ? summary.v_bat_min.toFixed(2) : '--'}V</span>
+                <span>Max: {isValidBatV(summary.v_bat_max) ? Number(summary.v_bat_max).toFixed(2) : '--'}V</span> 
+                <span className="text-sky-400">Min: {isValidBatV(summary.v_bat_min) ? Number(summary.v_bat_min).toFixed(2) : '--'}V</span>
               </p>
             </div>
           </div>

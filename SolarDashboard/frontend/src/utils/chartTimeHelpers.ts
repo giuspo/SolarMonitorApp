@@ -1,4 +1,18 @@
 import { getPosition } from 'suncalc';
+import {
+  ERROR_SENTINEL,
+  isValidTemp,
+  isValidHum,
+  isValidCloud,
+  isValidPanelV,
+  isValidPanelI,
+  isValidPanelW,
+  isValidBatV,
+  isValidBatI,
+  isValidBatW,
+  isValidPwm,
+  sanitizeNumber,
+} from './sensorValidation';
 
 export interface ChartDataPoint {
   tstamp?: number;
@@ -62,24 +76,33 @@ export function buildChartSeriesWithGaps(
         dateObj.getMinutes() +
         dateObj.getSeconds() / 60;
 
-      const wPan = d.w_pan !== undefined && d.w_pan !== null ? Number(d.w_pan) : 0;
-      if (wPan > maxW) {
+      const wPan = sanitizeNumber(d.w_pan, isValidPanelW);
+      if (wPan !== null && wPan > maxW) {
         maxW = wPan;
         peakTime = time;
       }
 
-      const w_bat_charge = d.i_bat < 0 ? Math.abs(d.w_bat) : 0;
-      const w_bat_discharge = d.i_bat > 0 ? -Math.abs(d.w_bat) : 0;
+      const vPan = sanitizeNumber(d.v_pan, isValidPanelV);
+      const iPan = sanitizeNumber(d.i_pan, isValidPanelI);
+      const vBat = sanitizeNumber(d.v_bat, isValidBatV);
+      const iBat = sanitizeNumber(d.i_bat, isValidBatI);
+      const wBat = sanitizeNumber(d.w_bat, isValidBatW);
 
-      if (w_bat_discharge < minW) {
+      const w_bat_charge =
+        iBat !== null && wBat !== null ? (iBat < 0 ? Math.abs(wBat) : 0) : null;
+      const w_bat_discharge =
+        iBat !== null && wBat !== null ? (iBat > 0 ? -Math.abs(wBat) : 0) : null;
+
+      if (w_bat_discharge !== null && w_bat_discharge < minW) {
         minW = w_bat_discharge;
       }
 
       const sunPos = getPosition(dateObj, lat, lon);
       const sun_elevation = Math.max(0, sunPos.altitude);
+      const loadPwm = sanitizeNumber(d.load_pwm, isValidPwm);
       const loadPwmPct =
-        d.load_pwm !== undefined && d.load_pwm !== null
-          ? Number((Number(d.load_pwm) * 100).toFixed(1))
+        loadPwm !== null
+          ? Number((loadPwm * 100).toFixed(1))
           : null;
 
       return {
@@ -87,8 +110,17 @@ export function buildChartSeriesWithGaps(
         time,
         timeMin: Number(timeMin.toFixed(2)),
         w_pan: wPan,
+        v_pan: vPan,
+        i_pan: iPan,
+        w_bat: wBat,
+        v_bat: vBat,
+        i_bat: iBat,
         w_bat_charge,
         w_bat_discharge,
+        t_box: sanitizeNumber(d.t_box, isValidTemp),
+        h_box: sanitizeNumber(d.h_box, isValidHum),
+        cloud: sanitizeNumber(d.cloud, isValidCloud) ?? ERROR_SENTINEL,
+        load_pwm: loadPwm,
         load_pwm_pct: loadPwmPct,
         sun_elevation,
         is_gap: false,
@@ -142,7 +174,7 @@ export function buildChartSeriesWithGaps(
             w_bat_discharge: null,
             t_box: null,
             h_box: null,
-            cloud: -1,
+            cloud: ERROR_SENTINEL,
             load_pwm: null,
             load_pwm_pct: null,
             is_load_cut: null,
@@ -174,7 +206,7 @@ export function buildChartSeriesWithGaps(
             w_bat_charge: null,
             w_bat_discharge: null,
             t_box: null,
-            cloud: -1,
+            cloud: ERROR_SENTINEL,
             sun_elevation: Math.max(0, sunPos.altitude),
             is_gap: true,
           });

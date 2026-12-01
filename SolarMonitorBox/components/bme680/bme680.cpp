@@ -72,22 +72,27 @@ constexpr float BME680_GAS_LOOKUP_TABLE_2[16] PROGMEM = {0.0,  0.0, 0.0, 0.0, 0.
 }
 
 void BME680Component::setup() {
+  this->initialized_ = this->init_sensor_();
+  if (!this->initialized_) {
+    ESP_LOGW(TAG, "BME680 init failed at boot, will retry on update()");
+    this->status_set_warning();
+  }
+}
+
+bool BME680Component::init_sensor_() {
   uint8_t chip_id;
   if (!this->read_byte(BME680_REGISTER_CHIPID, &chip_id) || chip_id != 0x61) {
-    this->mark_failed();
-    return;
+    return false;
   }
 
   // Read calibration
   uint8_t coeff1[25];
   if (!this->read_bytes(BME680_REGISTER_COEFF1, coeff1, 25)) {
-    this->mark_failed();
-    return;
+    return false;
   }
   uint8_t coeff2[16];
   if (!this->read_bytes(BME680_REGISTER_COEFF2, coeff2, 16)) {
-    this->mark_failed();
-    return;
+    return false;
   }
 
   this->calibration_.t1 = coeff2[9] << 8 | coeff2[8];
@@ -119,32 +124,31 @@ void BME680Component::setup() {
 
   uint8_t temp_var = 0;
   if (!this->read_byte(0x02, &temp_var)) {
-    this->mark_failed();
-    return;
+    return false;
   }
   this->calibration_.res_heat_range = ((temp_var & 0x30) / 16);
 
   if (!this->read_byte(0x00, &temp_var)) {
-    this->mark_failed();
-    return;
+    return false;
   }
   this->calibration_.res_heat_val = (int8_t) temp_var;
 
   if (!this->read_byte(0x04, &temp_var)) {
-    this->mark_failed();
-    return;
+    return false;
   }
   this->calibration_.range_sw_err = ((int8_t) temp_var & (int8_t) 0xf0) / 16;
 
   this->calibration_.ambient_temperature = 25;  // prime ambient temperature
 
-  if (!this->configure_registers_()) {
-    this->mark_failed();
-    return;
-  }
+  return this->configure_registers_();
 }
 
 bool BME680Component::configure_registers_() {
+  // Ensure sensor is in sleep mode before updating configuration registers
+  if (!this->write_byte(BME680_REGISTER_CONTROL_MEAS, 0x00)) {
+    return false;
+  }
+
   // Config register
   uint8_t config_register;
   if (!this->read_byte(BME680_REGISTER_CONFIG, &config_register)) {
@@ -226,15 +230,16 @@ void BME680Component::publish_nan_() {
 
 void BME680Component::trigger_soft_reset_(const char *reason) {
   ESP_LOGW(TAG, "Triggering BME680 soft-reset (%s)", reason);
-  this->consecutive_errors_ = 0;
   this->needs_reconfig_ = true;
   this->recovery_count_++;
   this->write_byte(BME680_REGISTER_SOFT_RESET, BME680_SOFT_RESET_CMD);
-  this->set_timeout("reconfig", 20, [this]() {
-    if (this->configure_registers_()) {
+  this->set_timeout("reconfig", 25, [this]() {
+    if (this->init_sensor_()) {
+      this->initialized_ = true;
       this->needs_reconfig_ = false;
-      ESP_LOGI(TAG, "BME680 reconfigured after soft-reset (recovery #%u)", this->recovery_count_);
+      ESP_LOGI(TAG, "BME680 reinitialized after soft-reset (recovery #%u)", this->recovery_count_);
     } else {
+      this->initialized_ = false;
       this->needs_reconfig_ = true;
     }
   });
@@ -264,12 +269,33 @@ void BME680Component::dump_config() {
 }
 
 void BME680Component::update() {
+  if (!this->initialized_) {
+    if (this->init_sensor_()) {
+      this->initialized_ = true;
+      this->needs_reconfig_ = false;
+      this->recovery_count_++;
+      ESP_LOGI(TAG, "BME680 recovered via re-init (recovery #%u)", this->recovery_count_);
+    } else {
+      this->consecutive_errors_++;
+      this->status_set_warning();
+      if (this->consecutive_errors_ >= 3) {
+        this->publish_nan_();
+      }
+      if (this->consecutive_errors_ % 3 == 0) {
+        this->trigger_soft_reset_("re-init failed");
+      }
+      return;
+    }
+  }
+
   uint8_t hum_ctrl = 0;
   if (!this->read_byte(BME680_REGISTER_CONTROL_HUMIDITY, &hum_ctrl)) {
     this->consecutive_errors_++;
     this->status_set_warning();
-    this->publish_nan_();
     if (this->consecutive_errors_ >= 3) {
+      this->publish_nan_();
+    }
+    if (this->consecutive_errors_ % 3 == 0) {
       this->trigger_soft_reset_("I2C read failure on ctrl_hum");
     }
     return;
@@ -282,8 +308,10 @@ void BME680Component::update() {
     if (!this->configure_registers_()) {
       this->consecutive_errors_++;
       this->status_set_warning();
-      this->publish_nan_();
       if (this->consecutive_errors_ >= 3) {
+        this->publish_nan_();
+      }
+      if (this->consecutive_errors_ % 3 == 0) {
         this->trigger_soft_reset_("I2C reconfig failure");
       }
       return;
@@ -299,14 +327,16 @@ void BME680Component::update() {
   if (!this->write_byte(BME680_REGISTER_CONTROL_MEAS, meas_control)) {
     this->consecutive_errors_++;
     this->status_set_warning();
-    this->publish_nan_();
     if (this->consecutive_errors_ >= 3) {
+      this->publish_nan_();
+    }
+    if (this->consecutive_errors_ % 3 == 0) {
       this->trigger_soft_reset_("I2C write failure on ctrl_meas");
     }
     return;
   }
 
-  this->set_timeout("data", this->calc_meas_duration_(), [this]() { this->read_data_(); });
+  this->set_timeout("data", this->calc_meas_duration_(), [this]() { this->read_data_(0); });
 }
 
 uint8_t BME680Component::calc_heater_resistance_(uint16_t temperature) {
@@ -356,14 +386,16 @@ uint8_t BME680Component::calc_heater_duration_(uint16_t duration) {
 
   return duration_value;
 }
-void BME680Component::read_data_() {
+void BME680Component::read_data_(uint8_t retry) {
   uint8_t data[15];
   if (!this->read_bytes(BME680_REGISTER_FIELD0, data, 15)) {
-    this->publish_nan_();
     this->consecutive_errors_++;
     ESP_LOGW(TAG, ESP_LOG_MSG_COMM_FAIL);
     this->status_set_warning();
     if (this->consecutive_errors_ >= 3) {
+      this->publish_nan_();
+    }
+    if (this->consecutive_errors_ % 3 == 0) {
       this->trigger_soft_reset_("I2C read failure on field0");
     }
     return;
@@ -371,6 +403,13 @@ void BME680Component::read_data_() {
 
   const bool new_data = (data[0] & 0x80) != 0;
   const bool measuring = (data[0] & 0x20) != 0;
+
+  if ((!new_data || measuring) && retry < 2) {
+    ESP_LOGD(TAG, "BME680 measurement not ready (status=0x%02X new=%d meas=%d), retry #%u in 30ms",
+             data[0], new_data, measuring, retry + 1);
+    this->set_timeout("data", 30, [this, retry]() { this->read_data_(retry + 1); });
+    return;
+  }
 
   uint32_t raw_temperature = (uint32_t(data[5]) << 12) | (uint32_t(data[6]) << 4) | (uint32_t(data[7]) >> 4);
   uint32_t raw_pressure = (uint32_t(data[2]) << 12) | (uint32_t(data[3]) << 4) | (uint32_t(data[4]) >> 4);
@@ -390,9 +429,11 @@ void BME680Component::read_data_() {
     this->needs_reconfig_ = true;
     ESP_LOGW(TAG, "Invalid/reset BME680 reading discarded (status=0x%02X new=%d meas=%d raw_t=0x%05X raw_h=0x%04X err=#%u)",
              data[0], new_data, measuring, (unsigned) raw_temperature, (unsigned) raw_humidity, this->consecutive_errors_);
-    this->publish_nan_();
     this->status_set_warning();
     if (this->consecutive_errors_ >= 3) {
+      this->publish_nan_();
+    }
+    if (this->consecutive_errors_ % 3 == 0) {
       this->trigger_soft_reset_("3 consecutive invalid readings");
     }
     return;

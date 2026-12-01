@@ -103,6 +103,7 @@ class BME680Component final : public PollingComponent, public i2c::I2CDevice {
   void update() override;
 
  protected:
+  bool init_sensor_();
   bool configure_registers_();
   void publish_nan_();
   void trigger_soft_reset_(const char *reason);
@@ -112,7 +113,7 @@ class BME680Component final : public PollingComponent, public i2c::I2CDevice {
   /// Calculate the heater duration value to send to the BME680 register.
   uint8_t calc_heater_duration_(uint16_t duration);
   /// Read data from the BME680 and publish results.
-  void read_data_();
+  void read_data_(uint8_t retry = 0);
 
   /// Calculate the temperature in °C using the provided raw ADC value.
   float calc_temperature_(uint32_t raw_temperature);
@@ -136,6 +137,7 @@ class BME680Component final : public PollingComponent, public i2c::I2CDevice {
   uint32_t recovery_count_{0};
   uint8_t consecutive_errors_{0};
   bool needs_reconfig_{false};
+  bool initialized_{false};
 
   sensor::Sensor *temperature_sensor_{nullptr};
   sensor::Sensor *pressure_sensor_{nullptr};

@@ -1,9 +1,16 @@
 import { useState, useEffect } from 'react';
 import { api } from '../services/api';
 import { Thermometer, Wifi, ShieldAlert, ShieldCheck, Droplets, Lightbulb } from 'lucide-react';
+import { isValidTemp, isValidHum, isValidRssi, isSentinelError } from '../utils/sensorValidation';
+
+function formatLogMetric(val: unknown, unit: string): string {
+  if (val == null) return '--';
+  if (isSentinelError(val)) return 'ERR (-999)';
+  return `${val}${unit}`;
+}
 
 function calculateDewPoint(tempC: number, rh: number): number | null {
-  if (!Number.isFinite(tempC) || !Number.isFinite(rh) || tempC <= -40 || tempC >= 85 || rh <= 0 || rh > 100) {
+  if (!isValidTemp(tempC) || !isValidHum(rh) || rh <= 0) {
     return null;
   }
   const a = 17.27;
@@ -41,17 +48,20 @@ export default function DiagnosticsView() {
         if (r.is_valid === 0 || r.is_valid === false) return;
 
         const time = new Date(r.datetime_local).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
-        if (r.t_box != null && r.t_box !== -1 && r.t_box > -40 && r.t_box < 85) {
-          if (r.t_box > tboxMax) { tboxMax = r.t_box; tboxMaxTime = time; }
-          if (r.t_box < tboxMin) { tboxMin = r.t_box; tboxMinTime = time; }
+        if (isValidTemp(r.t_box)) {
+          const tVal = Number(r.t_box);
+          if (tVal > tboxMax) { tboxMax = tVal; tboxMaxTime = time; }
+          if (tVal < tboxMin) { tboxMin = tVal; tboxMinTime = time; }
         }
-        if (r.h_box != null && r.h_box >= 0 && r.h_box <= 100) {
-          if (r.h_box > hboxMax) { hboxMax = r.h_box; hboxMaxTime = time; }
-          if (r.h_box < hboxMin) { hboxMin = r.h_box; hboxMinTime = time; }
+        if (isValidHum(r.h_box)) {
+          const hVal = Number(r.h_box);
+          if (hVal > hboxMax) { hboxMax = hVal; hboxMaxTime = time; }
+          if (hVal < hboxMin) { hboxMin = hVal; hboxMinTime = time; }
         }
-        if (r.rssi != null && r.rssi < 0) {
-          if (r.rssi < rssiMin) { rssiMin = r.rssi; rssiMinTime = time; }
-          if (r.rssi > rssiMax) { rssiMax = r.rssi; rssiMaxTime = time; }
+        if (isValidRssi(r.rssi)) {
+          const rVal = Number(r.rssi);
+          if (rVal < rssiMin) { rssiMin = rVal; rssiMinTime = time; }
+          if (rVal > rssiMax) { rssiMax = rVal; rssiMaxTime = time; }
         }
       });
 
@@ -87,15 +97,20 @@ export default function DiagnosticsView() {
   const stats = data?.stats || {};
   const summary = data?.summary || {};
 
-  const tbox = current.t_box ?? '--';
-  const hboxVal = current.h_box != null && current.h_box >= 0 ? Number(current.h_box) : null;
+  const tboxVal = isValidTemp(current.t_box) ? Number(current.t_box) : null;
+  const tbox = tboxVal != null ? tboxVal.toFixed(1) : '--';
+  const tempError = isSentinelError(current.t_box);
+  const hboxVal = isValidHum(current.h_box) ? Number(current.h_box) : null;
   const hbox = hboxVal != null ? hboxVal.toFixed(1) : '--';
-  const dewPoint = hboxVal != null && typeof current.t_box === 'number'
-    ? calculateDewPoint(current.t_box, hboxVal)
+  const humError = isSentinelError(current.h_box);
+  const dewPoint = hboxVal != null && tboxVal != null
+    ? calculateDewPoint(tboxVal, hboxVal)
     : null;
-  const isCondenseRisk = (hboxVal != null && hboxVal > 80) || (dewPoint != null && typeof current.t_box === 'number' && (current.t_box - dewPoint) <= 2.0);
+  const isCondenseRisk = (hboxVal != null && hboxVal > 80) || (dewPoint != null && tboxVal != null && (tboxVal - dewPoint) <= 2.0);
   const humStatus = hboxVal == null
-    ? { label: 'N/D', cls: 'text-slate-400 bg-slate-700/40' }
+    ? (humError
+      ? { label: 'Errore Sensore', cls: 'text-red-400 bg-red-400/10' }
+      : { label: 'N/D', cls: 'text-slate-400 bg-slate-700/40' })
     : isCondenseRisk
       ? { label: 'Rischio Condensa', cls: 'text-red-400 bg-red-400/10' }
       : hboxVal >= 65
@@ -103,10 +118,12 @@ export default function DiagnosticsView() {
         : { label: 'Ottimale', cls: 'text-emerald-400 bg-emerald-400/10' };
 
   const isCutNow = current.is_load_cut === 1 || current.is_load_cut === true;
-  const avgPwmPct = summary.avg_load_pwm != null ? Math.round(Number(summary.avg_load_pwm) * 100) : 0;
+  const avgPwmPct = summary.avg_load_pwm != null && summary.avg_load_pwm >= 0 ? Math.round(Number(summary.avg_load_pwm) * 100) : 0;
   const cutCount = summary.load_cut_count || 0;
 
-  const rssi = current.rssi ?? '--';
+  const rssiVal = isValidRssi(current.rssi) ? Number(current.rssi) : null;
+  const rssi = rssiVal != null ? rssiVal : '--';
+  const rssiError = isSentinelError(current.rssi);
   const anomalies = summary.anomaly_count || 0;
 
   return (
@@ -125,7 +142,13 @@ export default function DiagnosticsView() {
               <p className="text-slate-400 text-sm">Temperatura Quadretto</p>
               <div className="flex flex-wrap justify-between items-center gap-x-2 gap-y-1">
                 <p className="text-2xl font-bold whitespace-nowrap shrink-0">{tbox}<span className="text-sm font-normal ml-1">°C</span></p>
-                <span className="text-xs text-emerald-400 bg-emerald-400/10 px-2 py-1 rounded whitespace-nowrap shrink-0">Attuale</span>
+                {tboxVal != null ? (
+                  <span className="text-xs text-emerald-400 bg-emerald-400/10 px-2 py-1 rounded whitespace-nowrap shrink-0">Attuale</span>
+                ) : (
+                  <span className={`text-xs px-2 py-1 rounded whitespace-nowrap shrink-0 ${tempError ? 'text-red-400 bg-red-400/10' : 'text-amber-400 bg-amber-400/10'}`}>
+                    {tempError ? 'Errore Sensore' : 'N/D'}
+                  </span>
+                )}
               </div>
             </div>
           </div>
@@ -207,7 +230,13 @@ export default function DiagnosticsView() {
               <p className="text-slate-400 text-sm">Potenza Segnale Wi-Fi</p>
               <div className="flex flex-wrap justify-between items-center gap-x-2 gap-y-1">
                 <p className="text-2xl font-bold whitespace-nowrap shrink-0">{rssi}<span className="text-sm font-normal ml-1">dBm</span></p>
-                <span className="text-xs text-emerald-400 bg-emerald-400/10 px-2 py-1 rounded whitespace-nowrap shrink-0">Attuale</span>
+                {rssiVal != null ? (
+                  <span className="text-xs text-emerald-400 bg-emerald-400/10 px-2 py-1 rounded whitespace-nowrap shrink-0">Attuale</span>
+                ) : (
+                  <span className={`text-xs px-2 py-1 rounded whitespace-nowrap shrink-0 ${rssiError ? 'text-red-400 bg-red-400/10' : 'text-amber-400 bg-amber-400/10'}`}>
+                    {rssiError ? 'Errore / N/D' : 'N/D'}
+                  </span>
+                )}
               </div>
             </div>
           </div>
@@ -244,9 +273,9 @@ export default function DiagnosticsView() {
                 <div key={i} className="mb-2 pb-2 border-b border-red-900/30 last:border-0 last:mb-0 last:pb-0">
                   <span className="text-red-400 font-bold">{new Date(log.datetime_local).toLocaleTimeString('it-IT')}</span>
                   <br/>
-                  V_PAN: {log.v_pan}V | I_PAN: {log.i_pan}A | W_PAN: {log.w_pan}W
+                  V_PAN: {formatLogMetric(log.v_pan, 'V')} | I_PAN: {formatLogMetric(log.i_pan, 'A')} | W_PAN: {formatLogMetric(log.w_pan, 'W')}
                   <br/>
-                  V_BAT: {log.v_bat}V | I_BAT: {log.i_bat}A | W_BAT: {log.w_bat}W
+                  V_BAT: {formatLogMetric(log.v_bat, 'V')} | I_BAT: {formatLogMetric(log.i_bat, 'A')} | W_BAT: {formatLogMetric(log.w_bat, 'W')}
                 </div>
               ))}
             </div>

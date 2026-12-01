@@ -8,7 +8,7 @@ substitutions:
   # ----------------------------------------------------------------------------
   # 0. Versione Firmware (major.minor.compile)
   # ----------------------------------------------------------------------------
-  firmware_version: "1.0.7"
+  firmware_version: "1.0.8"
 
   # ----------------------------------------------------------------------------
   # 1. Carico PWM (MOSFET & Striscia LED)
@@ -29,7 +29,7 @@ substitutions:
   i2c_solar_scl_pin: "GPIO22"
   i2c_battery_sda_pin: "GPIO18"
   i2c_battery_scl_pin: "GPIO19"
-  i2c_bus_frequency: "100kHz"
+  i2c_bus_frequency: "50kHz"
 
   # ----------------------------------------------------------------------------
   # 4. Intervalli di Campionamento e Invio Telemetria
