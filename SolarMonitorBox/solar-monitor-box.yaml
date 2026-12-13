@@ -14,12 +14,6 @@ substitutions:
 packages:
   box_config: !include config.yaml
 
-external_components:
-  - source:
-      type: local
-      path: components
-    components: [ bme680 ]
-
 esp32:
   board: esp32dev
   framework:
@@ -169,15 +163,18 @@ sensor:
       id: battery_power
     update_interval: ${sensor_update_interval}
 
-  # Sensore ambientale Bosch BME680 (CJMCU-680 su bus I2C solare)
-  - platform: bme680
-    id: bme680_sensor
+  # Sensore ambientale Sensirion SHT41 (su bus I2C solare)
+  - platform: sht4x
+    id: sht41_sensor
     i2c_id: i2c_solar
-    address: 0x77
+    address: 0x44
+    precision: High
+    heater_power: Med
+    heater_time: Short
+    heater_max_duty: 0.0005
     temperature:
       name: "Temperatura Quadretto"
       id: temp_quadretto
-      oversampling: 2x
       on_value:
         then:
           - lambda: |-
@@ -188,7 +185,10 @@ sensor:
     humidity:
       name: "Umidità Quadretto"
       id: hum_quadretto
-      oversampling: 2x
+      filters:
+        - clamp:
+            min_value: 0.0
+            max_value: 100.0
       on_value:
         then:
           - lambda: |-
@@ -196,11 +196,6 @@ sensor:
                 id(last_valid_hum) = x;
                 id(last_valid_hum_ms) = millis();
               }
-    pressure:
-      name: "Pressione Quadretto"
-      id: press_quadretto
-      oversampling: 4x
-    heater: null
     update_interval: ${sensor_update_interval}
 
   - platform: template
@@ -224,14 +219,6 @@ sensor:
         return (id(pwm_sum) / (float)id(pwm_samples)) * 100.0f;
       }
       return id(current_pwm_duty) * 100.0f;
-  - platform: template
-    name: "BME680 Auto-Recovery"
-    id: bme680_recovery_sensor
-    entity_category: diagnostic
-    accuracy_decimals: 0
-    update_interval: 30s
-    lambda: |-
-      return (float)id(bme680_sensor).get_recovery_count();
 
 # Configurazione I2C per INA226
 i2c:

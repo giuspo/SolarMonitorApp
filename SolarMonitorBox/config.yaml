@@ -8,7 +8,7 @@ substitutions:
   # ----------------------------------------------------------------------------
   # 0. Versione Firmware (major.minor.compile)
   # ----------------------------------------------------------------------------
-  firmware_version: "1.0.8"
+  firmware_version: "1.0.9"
 
   # ----------------------------------------------------------------------------
   # 1. Carico PWM (MOSFET & Striscia LED)
@@ -23,7 +23,7 @@ substitutions:
   adafruit_status_led_pin: "GPIO4"
 
   # ----------------------------------------------------------------------------
-  # 3. Bus I2C Sensori INA226 & BME680 (Pannello e Batteria)
+  # 3. Bus I2C Sensori INA226 & SHT41 (Pannello e Batteria)
   # ----------------------------------------------------------------------------
   i2c_solar_sda_pin: "GPIO21"
   i2c_solar_scl_pin: "GPIO22"
