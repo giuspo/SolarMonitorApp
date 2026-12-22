@@ -23,3 +23,10 @@ crons = ["*/15 * * * *"]
 binding = "DB"
 database_name = "solar-db"
 database_id = "bd35fbfe-9bec-4faa-bc8f-6c5f7da845cc"
+
+[observability.logs]
+enabled = true
+invocation_logs = true
+
+[observability.traces]
+enabled = false
