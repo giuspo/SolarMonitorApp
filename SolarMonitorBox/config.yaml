@@ -8,7 +8,7 @@ substitutions:
   # ----------------------------------------------------------------------------
   # 0. Versione Firmware (major.minor.compile)
   # ----------------------------------------------------------------------------
-  firmware_version: "1.0.9"
+  firmware_version: "1.0.11"
 
   # ----------------------------------------------------------------------------
   # 1. Carico PWM (MOSFET & Striscia LED)
@@ -34,8 +34,8 @@ substitutions:
   # ----------------------------------------------------------------------------
   # 4. Intervalli di Campionamento e Invio Telemetria
   # ----------------------------------------------------------------------------
-  sensor_update_interval: "30s"
-  wifi_rssi_interval: "5s"
+  sensor_update_interval: "60s"
+  wifi_rssi_interval: "60s"
   adafruit_send_interval: "10min"
   location_update_interval: "30min"
 
@@ -58,7 +58,7 @@ substitutions:
   # ----------------------------------------------------------------------------
   # 7. Simulatore Carico Smart & Salvaguardia Batteria (Default Runtime)
   # ----------------------------------------------------------------------------
-  smart_load_update_interval: "30s"
+  smart_load_update_interval: "60s"
   smart_adaptive_default: "true"
   led_voltage_limit_default: "true"
   led_target_voltage_default: "12.0"
@@ -69,3 +69,12 @@ substitutions:
   pwm_day_default: "20"
   pwm_evening_default: "80"
   pwm_late_default: "15"
+
+  # ----------------------------------------------------------------------------
+  # 8. Risparmio Energetico & Deep Sleep Condizionale (Livello 2)
+  # ----------------------------------------------------------------------------
+  deep_sleep_duration: "10min"
+  deep_sleep_panel_threshold_w: "0.5"
+  deep_sleep_battery_threshold_v: "12.85"
+  deep_sleep_boot_grace_s: "60"
+  deep_sleep_wakeup_timeout_s: "35"
